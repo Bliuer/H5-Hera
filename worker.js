@@ -103,6 +103,12 @@ export default {
     const headers = headerMap(request);
     const nums = String(env.WA_NUMBERS || '8615802785683,8615872382349').split(',').map(s => s.trim()).filter(Boolean);
 
+    // 0) Canonicalize www to bare domain, preserving path and query (fbclid etc.)
+    if (url.hostname === 'www.civstock.com') {
+      url.hostname = 'civstock.com';
+      return Response.redirect(url.toString(), 301);
+    }
+
     // 1) 1x1 pixel / beacon receiver
     if (url.pathname === '/track' || url.pathname === '/p.gif') {
       const type = params.get('type') || params.get('event') || 'hit';
