@@ -1,0 +1,14 @@
+.git/
+.wrangler/
+_src/
+Luxe Atelier_files/
+*.miora
+*.mp4
+make_ad_video.py
+make_ad_hook_video.py
+worker.js
+worker-core.js
+wrangler.toml
+index.html.orig
+test-core.mjs
+.assetsignore

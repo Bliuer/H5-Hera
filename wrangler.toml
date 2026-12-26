@@ -1,0 +1,22 @@
+name = "luxe-atelier-h5"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+
+[[kv_namespaces]]
+binding = "ROTATION_KV"
+id = "aa55f1b4484e47e2afe293dcab76f208"
+
+[vars]
+META_PIXEL_ID = "29969389026077928"
+TIKTOK_PIXEL_ID = "DAGIK7JC77UES974QJG0"
+WA_NUMBERS = "8615802785683,8615872382349"
+CLOAK_ENABLED = "true"
+BLOCK_ASNS = "32934,63293,64500"
+BOT_THRESHOLD = "10"
+# Secrets (set with: npx wrangler secret put META_ACCESS_TOKEN)
+# META_ACCESS_TOKEN = "..."
+# META_TEST_EVENT_CODE = "TEST12345"
