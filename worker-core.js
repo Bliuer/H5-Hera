@@ -125,3 +125,17 @@ export function selectRotationNumber(counter, numbers) {
   if (!list.length) return '';
   return list[((Number(counter) || 0) % list.length + list.length) % list.length];
 }
+
+// Stable rotation bucket derived from the click id (FNV-1a), no persistent state.
+// Same eid -> same number; clicks spread evenly across numbers. Empty eid falls
+// back to a 10-minute time slice so numbers still alternate.
+export function rotationCounter(eid) {
+  var s = String(eid || '');
+  if (!s) return Math.floor(Date.now() / 600000);
+  var h = 2166136261;
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}

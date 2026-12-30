@@ -3,12 +3,12 @@ import {
   isCloakTarget,
   buildWhatsAppUrl,
   selectRotationNumber,
+  rotationCounter,
   formatFbc,
   WA_TEXTS
 } from './worker-core.js';
 
 const GIF_1X1 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-let memoryCounter = 0;
 
 function headerMap(request) {
   const out = {};
@@ -20,26 +20,26 @@ function parseAsns(raw) {
   return String(raw || '').split(',').map(s => Number(s.trim())).filter(Boolean);
 }
 
-async function bumpCounter(env, key) {
-  const kv = env.ROTATION_KV;
-  if (!kv) return ++memoryCounter;
-  const current = Number(await kv.get(key)) || 0;
-  const next = current + 1;
-  await kv.put(key, String(next));
-  return next;
-}
-
+// Analytics Engine data point (free tier: 100k points/day, does not touch KV).
+// blob1=type, blob2=event/placement, blob3=wa number, blob4=locale, blob5=country
 async function logEvent(env, type, params) {
-  const kv = env.ROTATION_KV;
-  if (!kv) return;
-  const day = new Date().toISOString().slice(0, 10);
-  const key = 'stats:' + day + ':' + type;
-  const current = Number(await kv.get(key)) || 0;
-  await kv.put(key, String(current + 1), { expirationTtl: 60 * 60 * 24 * 30 });
+  const get = (k) => (params && typeof params.get === 'function' ? params.get(k) : params && params[k]) || '';
+  const blobs = [
+    String(type),
+    String(get('event') || get('placement') || ''),
+    String(get('number') || ''),
+    String(get('locale') || ''),
+    String(get('country') || '')
+  ];
+  if (env.ANALYTICS && typeof env.ANALYTICS.writeDataPoint === 'function') {
+    env.ANALYTICS.writeDataPoint({ indexes: [String(type)], blobs, doubles: [1] });
+  } else {
+    console.log('event', blobs.join(' | '));
+  }
 }
 
 async function sendMetaCapi(env, request, eventName, eventId, extra, fbclid) {
-  const pixelId = env.META_PIXEL_ID;
+  const pixelId = env.META_DATASET_ID || env.META_PIXEL_ID;
   const token = env.META_ACCESS_TOKEN;
   if (!pixelId || !token || token === 'META_ACCESS_TOKEN' || !eventId) return;
 
@@ -71,11 +71,16 @@ async function sendMetaCapi(env, request, eventName, eventId, extra, fbclid) {
   };
   if (env.META_TEST_EVENT_CODE) payload.test_event_code = env.META_TEST_EVENT_CODE;
 
-  await fetch('https://graph.facebook.com/v21.0/' + pixelId + '/events?access_token=' + encodeURIComponent(token), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  try {
+    const capiResp = await fetch('https://graph.facebook.com/v21.0/' + pixelId + '/events?access_token=' + encodeURIComponent(token), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    console.log('capi', eventName, capiResp.status, (await capiResp.text()).slice(0, 300));
+  } catch (e) {
+    console.error('capi', eventName, String(e));
+  }
 }
 
 function injectConfig(html, env, localeInfo, ipInfo) {
@@ -121,13 +126,12 @@ export default {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
 
-    // 2) WhatsApp click router: strict KV rotation + CAPI dedupe by event_id
+    // 2) WhatsApp click router: stateless KV-free rotation + CAPI dedupe by event_id
     if (url.pathname === '/go') {
       const eid = params.get('eid') || '';
       const locale = String(params.get('locale') || 'en').toLowerCase();
       const text = WA_TEXTS[locale] || WA_TEXTS.en;
-      const counter = await bumpCounter(env, 'wa:counter');
-      const number = selectRotationNumber(counter, nums);
+      const number = selectRotationNumber(rotationCounter(eid), nums);
       const tasks = [logEvent(env, 'wa_go', { number, placement: params.get('p') || '' })];
       if (eid) {
         tasks.push(sendMetaCapi(env, request, 'Contact', eid, {
